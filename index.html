@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Видеосвязь по согласию</title>
+<title>Односторонняя видеосвязь</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; }
@@ -15,27 +15,28 @@
 </head>
 <body>
 
-<h1>Видеосвязь по явному согласию</h1>
+<h1>Ты видишь друга, друг тебя — нет</h1>
 
 <div class="box">
-  <b>Важно:</b> эта страница запрашивает камеру только после нажатия кнопки.
-  Видео передаётся человеку, который открыл ссылку с вашим ID. Нажимайте кнопку, только если вы это понимаете и согласны.
+  <b>Внимание:</b> друг должен сам нажать кнопку и дать разрешение на камеру. Без его согласия ничего не заработает.
 </div>
 
+<!-- ЭТО ВИДИТ ТОЛЬКО ТЫ (ХОСТ) -->
 <div id="hostBox" class="box">
-  <h2>Вы принимаете видео</h2>
-  <p>Ваш ID:</p>
+  <h2>Вы смотрите видео друга</h2>
+  <p>Ваш ID (не показывайте другу):</p>
   <p><code id="myId">создаётся…</code></p>
 
-  <p>Ссылка для друга:</p>
+  <p>Ссылка для друга (отправьте ему):</p>
   <p><code id="link">…</code></p>
 
   <video id="remoteVideo" autoplay playsinline></video>
 </div>
 
+<!-- ЭТО ВИДИТ ДРУГ (ГОСТЬ) -->
 <div id="guestBox" class="box" style="display:none">
-  <h2>Передача камеры</h2>
-  <p>Нажатие кнопки запросит доступ к камере и начнёт видеопередачу.</p>
+  <h2>Передача камеры (вы будете видны только хосту)</h2>
+  <p>Нажатие кнопки запросит доступ к камере и начнёт передачу. Ваше видео увидит только человек, приславший ссылку.</p>
   <button id="startBtn">Разрешить камеру и начать передачу</button>
   <p id="status"></p>
   <video id="localVideo" autoplay playsinline muted></video>
@@ -48,20 +49,24 @@ const guestBox = document.getElementById("guestBox");
 const hostBox = document.getElementById("hostBox");
 
 if (targetId) {
+  // Режим ГОСТЯ (друг)
   hostBox.style.display = "none";
   guestBox.style.display = "block";
 } else {
+  // Режим ХОСТА (ты)
   const peer = new Peer();
 
   peer.on("open", id => {
     document.getElementById("myId").textContent = id;
 
+    // Ссылка для друга
     const url = location.origin + location.pathname + "?to=" + encodeURIComponent(id);
     document.getElementById("link").textContent = url;
   });
 
+  // Ты принимаешь вызов от друга и только смотришь
   peer.on("call", call => {
-    call.answer();
+    call.answer(); // Отвечаем БЕЗ своего видеопотока
 
     call.on("stream", stream => {
       document.getElementById("remoteVideo").srcObject = stream;
@@ -73,6 +78,7 @@ if (targetId) {
   });
 }
 
+// Кнопка друга
 document.getElementById("startBtn").onclick = async () => {
   const status = document.getElementById("status");
 
@@ -83,15 +89,16 @@ document.getElementById("startBtn").onclick = async () => {
     });
 
     document.getElementById("localVideo").srcObject = stream;
-    status.textContent = "Камера включена. Идёт передача видео.";
+    status.textContent = "Камера включена. Идёт передача видео хосту.";
 
+    // Друг создает свой Peer и звонит ХОСТУ
     const peer = new Peer();
 
     peer.on("open", id => {
       const call = peer.call(targetId, stream);
 
       call.on("close", () => {
-        status.textContent = "Передача завершена.";
+        status.textContent = "Передача завершена (соединение закрыто).";
         stream.getTracks().forEach(track => track.stop());
       });
     });
