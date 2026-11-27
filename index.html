@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Видеосвязь по согласию</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+  video { width: 100%; max-height: 70vh; background: #000; border-radius: 12px; }
+  button { padding: 14px 20px; font-size: 17px; border: 0; border-radius: 10px; background: #0a7; color: #fff; }
+  .box { border: 1px solid #ddd; border-radius: 12px; padding: 16px; margin: 16px 0; }
+  code { background: #f2f2f2; padding: 2px 6px; border-radius: 6px; word-break: break-all; }
+</style>
+</head>
+<body>
+
+<h1>Видеосвязь по явному согласию</h1>
+
+<div class="box">
+  <b>Важно:</b> эта страница запрашивает камеру только после нажатия кнопки.
+  Видео передаётся человеку, который открыл ссылку с вашим ID. Нажимайте кнопку, только если вы это понимаете и согласны.
+</div>
+
+<div id="hostBox" class="box">
+  <h2>Вы принимаете видео</h2>
+  <p>Ваш ID:</p>
+  <p><code id="myId">создаётся…</code></p>
+
+  <p>Ссылка для друга:</p>
+  <p><code id="link">…</code></p>
+
+  <video id="remoteVideo" autoplay playsinline></video>
+</div>
+
+<div id="guestBox" class="box" style="display:none">
+  <h2>Передача камеры</h2>
+  <p>Нажатие кнопки запросит доступ к камере и начнёт видеопередачу.</p>
+  <button id="startBtn">Разрешить камеру и начать передачу</button>
+  <p id="status"></p>
+  <video id="localVideo" autoplay playsinline muted></video>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const targetId = params.get("to");
+const guestBox = document.getElementById("guestBox");
+const hostBox = document.getElementById("hostBox");
+
+if (targetId) {
+  hostBox.style.display = "none";
+  guestBox.style.display = "block";
+} else {
+  const peer = new Peer();
+
+  peer.on("open", id => {
+    document.getElementById("myId").textContent = id;
+
+    const url = location.origin + location.pathname + "?to=" + encodeURIComponent(id);
+    document.getElementById("link").textContent = url;
+  });
+
+  peer.on("call", call => {
+    call.answer();
+
+    call.on("stream", stream => {
+      document.getElementById("remoteVideo").srcObject = stream;
+    });
+  });
+
+  peer.on("error", err => {
+    document.getElementById("myId").textContent = "Ошибка: " + err.type;
+  });
+}
+
+document.getElementById("startBtn").onclick = async () => {
+  const status = document.getElementById("status");
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 1280 } },
+      audio: false
+    });
+
+    document.getElementById("localVideo").srcObject = stream;
+    status.textContent = "Камера включена. Идёт передача видео.";
+
+    const peer = new Peer();
+
+    peer.on("open", id => {
+      const call = peer.call(targetId, stream);
+
+      call.on("close", () => {
+        status.textContent = "Передача завершена.";
+        stream.getTracks().forEach(track => track.stop());
+      });
+    });
+
+    peer.on("error", err => {
+      status.textContent = "Ошибка соединения: " + err.type;
+    });
+  } catch (err) {
+    status.textContent = "Доступ к камере не предоставлен или возникла ошибка.";
+  }
+};
+</script>
+
+</body>
+</html>
